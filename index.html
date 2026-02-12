@@ -1,0 +1,689 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>VäderSnack</title>
+    <style>
+      :root {
+        --bg: #050505;
+        --panel: #0f0f0f;
+        --panel-2: #1a1111;
+        --text: #fff3f3;
+        --muted: #bbbbbb;
+        --red: #ff2a2a;
+        --red-soft: #8c0f0f;
+        --line: #2d2d2d;
+        --glow: rgba(255, 42, 42, 0.35);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        color: var(--text);
+        font-family: "Arial Black", "Trebuchet MS", Arial, sans-serif;
+        background: #000000;
+      }
+
+      body::before {
+        content: "";
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        opacity: 0.2;
+        background: repeating-linear-gradient(
+          to bottom,
+          rgba(255, 255, 255, 0.05) 0,
+          rgba(255, 255, 255, 0.05) 1px,
+          transparent 1px,
+          transparent 3px
+        );
+      }
+
+      .app {
+        max-width: 920px;
+        margin: 0 auto;
+        padding: 40px 20px 56px;
+      }
+
+      .title {
+        margin: 0 0 22px;
+        font-size: clamp(2rem, 4vw, 2.9rem);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        text-shadow: 0 0 20px var(--glow), 0 0 2px #fff;
+      }
+
+      .btn {
+        border: 1px solid var(--red);
+        border-radius: 12px;
+        background: linear-gradient(180deg, #310202, #140101);
+        color: var(--text);
+        font-size: 0.95rem;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        padding: 12px 16px;
+        cursor: pointer;
+        transition: transform 120ms ease, box-shadow 120ms ease;
+      }
+
+      .btn:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 0 0 3px var(--glow);
+      }
+
+      .debug-line {
+        margin: 8px 0 0;
+        color: var(--muted);
+        font-size: 0.85rem;
+      }
+
+      .debug-line.error {
+        color: #ff8f8f;
+      }
+
+      .card {
+        margin-top: 18px;
+        background: linear-gradient(180deg, var(--panel), var(--panel-2) 70%);
+        border: 1px solid #3a1212;
+        border-radius: 16px;
+        padding: 18px;
+        box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.02) inset, 0 0 18px rgba(255, 42, 42, 0.1);
+      }
+
+      .card-title {
+        margin: 0 0 12px;
+        font-size: 1.1rem;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+      }
+
+      .receipt {
+        width: 100%;
+        border-collapse: collapse;
+      }
+
+      .receipt tr + tr {
+        border-top: 1px dashed var(--line);
+      }
+
+      .receipt th,
+      .receipt td {
+        text-align: left;
+        padding: 10px 0;
+        font-size: 0.95rem;
+      }
+
+      .receipt th {
+        color: var(--muted);
+        font-weight: 600;
+      }
+
+      .receipt td {
+        font-weight: 700;
+      }
+
+      .section-title {
+        margin: 30px 0 12px;
+        font-size: 1.3rem;
+        letter-spacing: 0.02em;
+      }
+
+      .icebreakers {
+        display: grid;
+        gap: 12px;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+
+      .ice-card {
+        border: 1px solid #4a1616;
+        border-radius: 14px;
+        background: linear-gradient(180deg, #1e0b0b, #120707);
+        padding: 14px;
+        box-shadow: 0 0 14px rgba(255, 42, 42, 0.12);
+      }
+
+      .ice-type {
+        margin: 0 0 8px;
+        color: #ff6b6b;
+        font-size: 0.85rem;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .ice-copy {
+        margin: 0;
+        color: var(--text);
+        line-height: 1.45;
+        font-size: 0.95rem;
+        font-family: "Trebuchet MS", Arial, sans-serif;
+        font-weight: 400;
+        letter-spacing: 0.01em;
+      }
+
+      .actions {
+        margin-top: 16px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+
+      .toast {
+        position: fixed;
+        left: 50%;
+        bottom: 24px;
+        transform: translateX(-50%) translateY(8px);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: #140707;
+        color: var(--text);
+        padding: 9px 12px;
+        font-size: 0.85rem;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 150ms ease, transform 150ms ease;
+      }
+
+      .toast.show {
+        opacity: 1;
+        transform: translateX(-50%) translateY(0);
+      }
+
+      @media (max-width: 760px) {
+        .icebreakers {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="app">
+      <h1 class="title">VäderSnack</h1>
+
+      <button id="use-location-btn" class="btn" type="button">Use my location</button>
+      <p id="location-debug" class="debug-line">Using: lat __, lon __ (fallback)</p>
+
+      <section class="card" aria-label="Weather Receipt">
+        <h2 class="card-title">Weather Receipt</h2>
+        <table class="receipt">
+          <tbody>
+            <tr>
+              <th>Temp now</th>
+              <td id="temp-now">-- deg C</td>
+            </tr>
+            <tr>
+              <th>Yesterday same hour</th>
+              <td id="temp-yesterday">-- deg C</td>
+            </tr>
+            <tr>
+              <th>Δ vs yesterday</th>
+              <td id="temp-delta">-- deg C</td>
+            </tr>
+            <tr>
+              <th>Wind</th>
+              <td id="wind-now">-- m/s</td>
+            </tr>
+            <tr>
+              <th>Rain chance</th>
+              <td id="rain-now">--%</td>
+            </tr>
+            <tr>
+              <th>Summary</th>
+              <td id="weather-summary">Placeholder weather summary</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <h2 class="section-title">3 Icebreakers</h2>
+      <section class="icebreakers" aria-label="3 Icebreakers">
+        <article class="ice-card">
+          <h3 class="ice-type">Say</h3>
+          <p id="ice-say" class="ice-copy">Placeholder line you can say about the weather.</p>
+        </article>
+        <article class="ice-card">
+          <h3 class="ice-type">Ask</h3>
+          <p id="ice-ask" class="ice-copy">Placeholder question to ask someone nearby.</p>
+        </article>
+        <article class="ice-card">
+          <h3 class="ice-type">Twist</h3>
+          <p id="ice-twist" class="ice-copy">Placeholder twist that turns weather into banter.</p>
+        </article>
+      </section>
+
+      <div class="actions">
+        <button id="regen-icebreakers-btn" class="btn" type="button">Regenerate icebreakers</button>
+        <button id="copy-share-link-btn" class="btn" type="button">Copy share link</button>
+      </div>
+    </main>
+    <div id="toast" class="toast" role="status" aria-live="polite">Link copied!</div>
+    <script>
+      const STOCKHOLM_FALLBACK = { lat: 59.3293, lon: 18.0686, source: "fallback" };
+
+      const state = {
+        lat: null,
+        lon: null,
+        source: "fallback",
+        loading: false,
+        error: "",
+        weatherSnapshot: null,
+      };
+
+      const useLocationBtn = document.getElementById("use-location-btn");
+      const regenIcebreakersBtn = document.getElementById("regen-icebreakers-btn");
+      const copyShareLinkBtn = document.getElementById("copy-share-link-btn");
+      const locationDebug = document.getElementById("location-debug");
+      const toast = document.getElementById("toast");
+      const tempNowCell = document.getElementById("temp-now");
+      const tempYesterdayCell = document.getElementById("temp-yesterday");
+      const tempDeltaCell = document.getElementById("temp-delta");
+      const windNowCell = document.getElementById("wind-now");
+      const rainNowCell = document.getElementById("rain-now");
+      const weatherSummaryCell = document.getElementById("weather-summary");
+      const iceSay = document.getElementById("ice-say");
+      const iceAsk = document.getElementById("ice-ask");
+      const iceTwist = document.getElementById("ice-twist");
+
+      function formatCoord(value) {
+        return typeof value === "number" ? value.toFixed(4) : "__";
+      }
+
+      function renderLocationDebug() {
+        let sourceLabel = "fallback";
+        if (state.source === "gps") {
+          sourceLabel = "GPS";
+        } else if (state.source === "url") {
+          sourceLabel = "URL";
+        }
+        locationDebug.textContent =
+          "Using: lat " +
+          formatCoord(state.lat) +
+          ", lon " +
+          formatCoord(state.lon) +
+          " (" +
+          sourceLabel +
+          ")";
+        locationDebug.classList.toggle("error", Boolean(state.error));
+      }
+
+      function setLocation(lat, lon, source) {
+        state.lat = lat;
+        state.lon = lon;
+        state.source = source;
+      }
+
+      function readLatLonFromUrl() {
+        const params = new URLSearchParams(window.location.search);
+        const latRaw = params.get("lat");
+        const lonRaw = params.get("lon");
+        if (latRaw === null || lonRaw === null) {
+          return null;
+        }
+        const lat = Number(latRaw);
+        const lon = Number(lonRaw);
+        if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+          return null;
+        }
+        return { lat, lon };
+      }
+
+      function buildShareUrl() {
+        const shareUrl = new URL(window.location.href);
+        shareUrl.searchParams.set("lat", String(state.lat));
+        shareUrl.searchParams.set("lon", String(state.lon));
+        return shareUrl.toString();
+      }
+
+      function showToast(message) {
+        toast.textContent = message;
+        toast.classList.add("show");
+        window.clearTimeout(showToast.timeoutId);
+        showToast.timeoutId = window.setTimeout(() => {
+          toast.classList.remove("show");
+        }, 1400);
+      }
+
+      function setFallbackWithError(message) {
+        setLocation(STOCKHOLM_FALLBACK.lat, STOCKHOLM_FALLBACK.lon, STOCKHOLM_FALLBACK.source);
+        state.error = message;
+        renderLocationDebug();
+      }
+
+      function getStockholmParts(date) {
+        const parts = new Intl.DateTimeFormat("sv-SE", {
+          timeZone: "Europe/Stockholm",
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+          hour: "2-digit",
+          hour12: false,
+        }).formatToParts(date);
+        const mapped = {};
+        for (const part of parts) {
+          if (part.type !== "literal") {
+            mapped[part.type] = part.value;
+          }
+        }
+        return mapped;
+      }
+
+      function setWeatherLoading() {
+        tempNowCell.textContent = "...";
+        tempYesterdayCell.textContent = "...";
+        tempDeltaCell.textContent = "...";
+        windNowCell.textContent = "...";
+        rainNowCell.textContent = "...";
+        weatherSummaryCell.textContent = "Loading weather...";
+      }
+
+      function setWeatherError() {
+        tempNowCell.textContent = "-- deg C";
+        tempYesterdayCell.textContent = "-- deg C";
+        tempDeltaCell.textContent = "-- deg C";
+        windNowCell.textContent = "-- m/s";
+        rainNowCell.textContent = "--%";
+        weatherSummaryCell.textContent = "Could not load weather right now.";
+        iceSay.textContent = "Weather app is dramatic, coffee is reliable.";
+        iceAsk.textContent = "Trust the sky or just trust coffee?";
+        iceTwist.textContent = "Forecast took a surprise turn.";
+      }
+
+      function buildSummary(tempNow, rainNow, windNow, delta) {
+        const trend = delta >= 0 ? "warmer" : "cooler";
+        return (
+          tempNow.toFixed(1) +
+          " deg C now, " +
+          rainNow.toFixed(0) +
+          "% rain chance, " +
+          windNow.toFixed(1) +
+          " m/s, " +
+          Math.abs(delta).toFixed(1) +
+          " deg C " + trend + " than yesterday."
+        );
+      }
+
+      function readHourlyValue(hourly, key, field) {
+        const idx = hourly.time.indexOf(key);
+        if (idx === -1 || !Array.isArray(hourly[field])) {
+          return null;
+        }
+        return hourly[field][idx];
+      }
+
+      function generateIcebreakers(tempNow, tempYesterday, tempDelta, windNow, rainProbNow) {
+        function pick(list) {
+          return list[Math.floor(Math.random() * list.length)];
+        }
+
+        const sayOpeners = [
+          "Fika report:",
+          "Bus stop bulletin:",
+          "Office update:",
+          "Weather gossip:",
+        ];
+        const askTemplates = [
+          "Jacket, hoodie, or pure optimism today?",
+          "Layering up or full gamble?",
+          "Umbrella, sunglasses, or both?",
+          "Commuter armor on, yes or yes?",
+        ];
+        const twistOpeners = [
+          "Twist:",
+          "Patch note:",
+          "Bonus round:",
+          "Side quest:",
+        ];
+        const twistClosers = [
+          "Coffee buff active.",
+          "Commuter mode engaged.",
+          "No hotfix available.",
+          "Fika cooldown advised.",
+        ];
+
+        let deltaLine = "basically same mood as yesterday";
+        if (tempDelta >= 2) {
+          deltaLine = "warmer than yesterday";
+        } else if (tempDelta <= -2) {
+          deltaLine = "colder than yesterday";
+        }
+
+        let windLine = "";
+        if (windNow >= 8) {
+          windLine = "wind is in full drama mode";
+        }
+
+        let rainLine = "";
+        if (rainProbNow >= 50) {
+          rainLine = "umbrella anxiety is very real";
+        } else if (rainProbNow < 20 && windNow < 5) {
+          rainLine = "suspiciously nice outside";
+        }
+
+        let tempMood = "mild chaos";
+        if (tempNow <= 0) {
+          tempMood = "cheek-freezing";
+        } else if (tempNow >= 20) {
+          tempMood = "summer audition";
+        }
+
+        const windJokes = [
+          "hair wants a new job",
+          "every crosswalk is cardio",
+          "bike lane feels like hard mode",
+        ];
+        const rainJokes = [
+          "everyone suddenly remembers the umbrella drawer",
+          "coat choices become courtroom evidence",
+          "bag zippers lose confidence",
+        ];
+        const calmJokes = [
+          "even the pigeons look relaxed",
+          "sunlight feels a bit suspicious",
+          "people actually trust the forecast",
+        ];
+
+        const weatherBits = [deltaLine, windLine, rainLine].filter(Boolean).join("; ");
+        const ask = pick(askTemplates);
+        let twistCore = deltaLine;
+        if (windNow >= 8) {
+          twistCore = pick(windJokes) + "; wind drama mode";
+        } else if (rainProbNow >= 50) {
+          twistCore = pick(rainJokes) + "; umbrella anxiety";
+        } else if (rainProbNow < 20 && windNow < 5) {
+          twistCore = pick(calmJokes) + "; suspiciously nice";
+        }
+
+        const say =
+          pick(sayOpeners) +
+          " " + tempMood + ". " + weatherBits + ".";
+        const twist = pick(twistOpeners) + " " + twistCore + ". " + pick(twistClosers);
+
+        return { say, ask, twist };
+      }
+
+      function renderIcebreakers(tempNow, tempYesterday, tempDelta, windNow, rainProbNow) {
+        const lines = generateIcebreakers(
+          tempNow,
+          tempYesterday,
+          tempDelta,
+          windNow,
+          rainProbNow
+        );
+        iceSay.textContent = lines.say;
+        iceAsk.textContent = lines.ask;
+        iceTwist.textContent = lines.twist;
+      }
+
+      async function loadWeather() {
+        if (typeof state.lat !== "number" || typeof state.lon !== "number") {
+          return;
+        }
+
+        setWeatherLoading();
+
+        const now = new Date();
+        const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+        const nowParts = getStockholmParts(now);
+        const yesterdayParts = getStockholmParts(yesterday);
+        const todayDate = nowParts.year + "-" + nowParts.month + "-" + nowParts.day;
+        const yesterdayDate =
+          yesterdayParts.year + "-" + yesterdayParts.month + "-" + yesterdayParts.day;
+        const currentHour = nowParts.hour;
+        const todayHourKey = todayDate + "T" + currentHour + ":00";
+        const yesterdayHourKey = yesterdayDate + "T" + currentHour + ":00";
+
+        const hourlyVars = "temperature_2m,precipitation_probability,windspeed_10m";
+        const forecastUrl =
+          "https://api.open-meteo.com/v1/forecast?latitude=" +
+          encodeURIComponent(state.lat) +
+          "&longitude=" +
+          encodeURIComponent(state.lon) +
+          "&hourly=" +
+          encodeURIComponent(hourlyVars) +
+          "&timezone=Europe/Stockholm";
+        const archiveUrl =
+          "https://archive-api.open-meteo.com/v1/archive?latitude=" +
+          encodeURIComponent(state.lat) +
+          "&longitude=" +
+          encodeURIComponent(state.lon) +
+          "&start_date=" +
+          encodeURIComponent(yesterdayDate) +
+          "&end_date=" +
+          encodeURIComponent(yesterdayDate) +
+          "&hourly=" +
+          encodeURIComponent(hourlyVars) +
+          "&timezone=Europe/Stockholm";
+
+        try {
+          const [forecastResponse, archiveResponse] = await Promise.all([
+            fetch(forecastUrl),
+            fetch(archiveUrl),
+          ]);
+          if (!forecastResponse.ok || !archiveResponse.ok) {
+            throw new Error("weather request failed");
+          }
+
+          const forecastData = await forecastResponse.json();
+          const archiveData = await archiveResponse.json();
+          const forecastHourly = forecastData.hourly || {};
+          const archiveHourly = archiveData.hourly || {};
+
+          const tempNow = readHourlyValue(forecastHourly, todayHourKey, "temperature_2m");
+          const windNow = readHourlyValue(forecastHourly, todayHourKey, "windspeed_10m");
+          const rainNow = readHourlyValue(
+            forecastHourly,
+            todayHourKey,
+            "precipitation_probability"
+          );
+          const tempYesterday = readHourlyValue(archiveHourly, yesterdayHourKey, "temperature_2m");
+
+          if (
+            typeof tempNow !== "number" ||
+            typeof windNow !== "number" ||
+            typeof rainNow !== "number" ||
+            typeof tempYesterday !== "number"
+          ) {
+            throw new Error("missing hourly values");
+          }
+
+          const delta = tempNow - tempYesterday;
+          const deltaPrefix = delta >= 0 ? "+" : "";
+
+          tempNowCell.textContent = tempNow.toFixed(1) + " deg C";
+          tempYesterdayCell.textContent = tempYesterday.toFixed(1) + " deg C";
+          tempDeltaCell.textContent = deltaPrefix + delta.toFixed(1) + " deg C";
+          windNowCell.textContent = windNow.toFixed(1) + " m/s";
+          rainNowCell.textContent = rainNow.toFixed(0) + "%";
+          weatherSummaryCell.textContent = buildSummary(tempNow, rainNow, windNow, delta);
+          state.weatherSnapshot = {
+            tempNow,
+            tempYesterday,
+            tempDelta: delta,
+            windNow,
+            rainProbNow: rainNow,
+          };
+          renderIcebreakers(tempNow, tempYesterday, delta, windNow, rainNow);
+        } catch (_error) {
+          state.weatherSnapshot = null;
+          setWeatherError();
+        }
+      }
+
+      async function handleUseMyLocation() {
+        state.loading = true;
+        state.error = "";
+        useLocationBtn.disabled = true;
+        useLocationBtn.textContent = "Locating...";
+        locationDebug.classList.remove("error");
+        locationDebug.textContent = "Locating...";
+
+        if (!navigator.geolocation) {
+          state.loading = false;
+          useLocationBtn.disabled = false;
+          useLocationBtn.textContent = "Use my location";
+          setFallbackWithError("Geolocation not supported. Using fallback.");
+          loadWeather();
+          return;
+        }
+
+        navigator.geolocation.getCurrentPosition(
+          (position) => {
+            setLocation(position.coords.latitude, position.coords.longitude, "gps");
+            state.loading = false;
+            useLocationBtn.disabled = false;
+            useLocationBtn.textContent = "Use my location";
+            renderLocationDebug();
+            loadWeather();
+          },
+          () => {
+            state.loading = false;
+            useLocationBtn.disabled = false;
+            useLocationBtn.textContent = "Use my location";
+            setFallbackWithError("Could not get GPS location. Using fallback.");
+            loadWeather();
+          }
+        );
+      }
+
+      useLocationBtn.addEventListener("click", handleUseMyLocation);
+      regenIcebreakersBtn.addEventListener("click", () => {
+        if (!state.weatherSnapshot) {
+          return;
+        }
+        renderIcebreakers(
+          state.weatherSnapshot.tempNow,
+          state.weatherSnapshot.tempYesterday,
+          state.weatherSnapshot.tempDelta,
+          state.weatherSnapshot.windNow,
+          state.weatherSnapshot.rainProbNow
+        );
+      });
+      copyShareLinkBtn.addEventListener("click", async () => {
+        if (typeof state.lat !== "number" || typeof state.lon !== "number") {
+          return;
+        }
+        const url = buildShareUrl();
+        try {
+          await navigator.clipboard.writeText(url);
+          showToast("Link copied!");
+        } catch (_error) {
+          showToast("Copy failed");
+        }
+      });
+
+      const urlLatLon = readLatLonFromUrl();
+      if (urlLatLon) {
+        setLocation(urlLatLon.lat, urlLatLon.lon, "url");
+      } else {
+        setLocation(STOCKHOLM_FALLBACK.lat, STOCKHOLM_FALLBACK.lon, STOCKHOLM_FALLBACK.source);
+      }
+      renderLocationDebug();
+      loadWeather();
+    </script>
+  </body>
+</html>
